@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+apps/web/node_modules
+apps/web/.next
+apps/api/.venv
+**/__pycache__
+**/*.pyc
+.env
+backups
+*.db
