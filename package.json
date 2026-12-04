@@ -1,0 +1,16 @@
+{
+  "name": "trendpilot-ai",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@trendpilot/web",
+    "build": "npm run build --workspace=@trendpilot/web",
+    "start": "npm run start --workspace=@trendpilot/web",
+    "lint": "npm run lint --workspace=@trendpilot/web",
+    "typecheck": "npm run typecheck --workspace=@trendpilot/web",
+    "test": "npm run test --workspace=@trendpilot/web"
+  }
+}
