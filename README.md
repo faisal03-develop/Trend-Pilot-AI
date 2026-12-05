@@ -1,6 +1,6 @@
 # TrendPilot AI
 
-TrendPilot AI is a multi-tenant SaaS platform for **trend intelligence, AI-assisted research, LinkedIn content operations, approval workflows and publishing analytics**. It combines a FastAPI backend, async PostgreSQL persistence, Redis/Celery background workers, Google Gemini generation and a Next.js dashboard.
+TrendPilot AI is a multi-tenant SaaS platform for **trend intelligence, AI-assisted research, multi-platform content operations, approval workflows and publishing analytics**. It combines a FastAPI backend, async PostgreSQL persistence, Redis/Celery background workers, Google Gemini generation and a Next.js dashboard.
 
 > Status: production-oriented backend implementation. The frontend lives in `apps/web`.
 
@@ -17,7 +17,7 @@ TrendPilot AI is a multi-tenant SaaS platform for **trend intelligence, AI-assis
 | Content | Generation, preview, versioning, variants, quality checks, templates, source attachment and approval invalidation on edits |
 | Media | Local/S3 storage, uploads, AI image generation, carousels and PDF rendering |
 | Approvals | Approval bound to an exact content version; stale versions cannot be approved or published |
-| Publishing | LinkedIn OAuth + PKCE, idempotent posts, scheduling, retries, ambiguous-result reconciliation (never blind retried) |
+| Publishing | LinkedIn OAuth + PKCE, Instagram API with Instagram Login, scheduling, retries, ambiguous-result reconciliation (never blind retried) |
 | Analytics | Real platform metrics only; unavailable values are returned as `null` with explicit `unavailable_metrics` |
 | SaaS | Plans, subscriptions, usage limits, invoices, billing foundation (provider disabled by default) |
 | Operations | Audit logs, notifications, health/readiness checks, structured logging, rate limiting, Docker Compose, Nginx, Alembic, pytest |
@@ -143,18 +143,20 @@ See `docs/api/endpoints.md` for the endpoint map.
 | Google Trends | Disabled | No unofficial scraping; requires official access |
 | Gemini | Requires `GEMINI_API_KEY` | `AI_PROVIDER=gemini`; use `stub` only for development/tests |
 | LinkedIn | Requires OAuth app credentials | `openid profile email w_member_social` |
-| S3-compatible storage | Optional | Falls back to local storage |
+| Instagram | Requires Meta app + public HTTPS media | `instagram_business_basic instagram_business_content_publish` |
+| S3-compatible storage | Optional | Required for Instagram unless a public HTTPS media host/tunnel is configured |
 | SMTP email | Optional | Falls back to a console sender |
 | Billing provider | Disabled | No payment is reported successful without a real webhook |
 
 ### Analytics honesty
 
-LinkedIn post-level analytics are **not fabricated**. Until approved analytics permissions are available, posts report `null` metrics together with an explicit `unavailable_metrics` list. The same rule applies to every collector and platform adapter.
+LinkedIn and Instagram post-level analytics are **not fabricated**. Until approved analytics permissions are available, posts report `null` metrics together with an explicit `unavailable_metrics` list. The same rule applies to every collector and platform adapter.
 
 ### Publishing safety
 
 - Content must be approved at the exact version being published.
-- Publishing uses an idempotency key and LinkedIn `Idempotency-Key` header.
+- LinkedIn publishing uses an idempotency key and `Idempotency-Key` header.
+- Instagram has no idempotency header; a publish timeout or 5xx is treated as ambiguous, never blindly retried.
 - Ambiguous or timeout outcomes move a job to `needs_reconciliation`; the scheduler never retries them automatically.
 - Failed jobs are retried only when the provider returns a clearly retryable response.
 
@@ -165,7 +167,7 @@ LinkedIn post-level analytics are **not fabricated**. Until approved analytics p
 - [ ] Managed PostgreSQL with backups (`scripts/database/backup.sh`)
 - [ ] Redis with persistence and authentication
 - [ ] TLS termination and security headers at the edge
-- [ ] Real Gemini, LinkedIn, S3 and SMTP credentials
+- [ ] Real Gemini, LinkedIn, Instagram, S3 and SMTP credentials
 - [ ] `BILLING_ENABLED=true` only after a payment provider is integrated
 - [ ] Worker and beat processes supervised and monitored
 - [ ] Log aggregation and `SENTRY_DSN` configured
