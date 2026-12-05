@@ -77,17 +77,13 @@ def validate_public_media_url(url: str) -> str:
         )
     host = parsed.hostname.lower()
     if host == "localhost" or host.endswith(".localhost"):
-        raise SocialIntegrationError(
-            "Instagram cannot fetch media from localhost. Use a public HTTPS host or tunnel."
-        )
+        raise SocialIntegrationError("Instagram cannot fetch media from localhost. Use a public HTTPS host or tunnel.")
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
         return url
     if address.is_private or address.is_loopback or address.is_link_local or address.is_reserved:
-        raise SocialIntegrationError(
-            "Instagram cannot fetch media from a private IP address. Use a public HTTPS host."
-        )
+        raise SocialIntegrationError("Instagram cannot fetch media from a private IP address. Use a public HTTPS host.")
     return url
 
 

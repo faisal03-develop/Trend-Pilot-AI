@@ -142,9 +142,7 @@ class InstagramPublisher(SocialPublisher):
                     request_id=request_id,
                 )
             raise SocialTransientError(f"Instagram returned {response.status_code}: {message}")
-        raise SocialIntegrationError(
-            f"Instagram rejected the request ({response.status_code}, code {code}): {message}"
-        )
+        raise SocialIntegrationError(f"Instagram rejected the request ({response.status_code}, code {code}): {message}")
 
     async def exchange_code(self, *, code: str, code_verifier: str) -> OAuthTokens:
         _ = code_verifier
@@ -256,9 +254,7 @@ class InstagramPublisher(SocialPublisher):
         idempotency_key: str,
     ) -> PublishResult:
         _ = (access_token, author_urn, text, image_bytes, idempotency_key)
-        raise SocialIntegrationError(
-            "Instagram publishing requires a public image URL; use publish_image_url instead"
-        )
+        raise SocialIntegrationError("Instagram publishing requires a public image URL; use publish_image_url instead")
 
     async def publish_image_url(
         self,
@@ -279,7 +275,9 @@ class InstagramPublisher(SocialPublisher):
         )
         container_id = container_response.json().get("id")
         if not container_id:
-            raise SocialAmbiguousError("Instagram created no media container id", request_id=self._request_id(container_response))
+            raise SocialAmbiguousError(
+                "Instagram created no media container id", request_id=self._request_id(container_response)
+            )
 
         publish_response = await self._request(
             "POST",
@@ -325,8 +323,18 @@ class InstagramPublisher(SocialPublisher):
     async def fetch_post_metrics(self, *, access_token: str, external_post_id: str) -> dict[str, Any]:
         return {
             "available": False,
-            "reason": "Instagram insights require the instagram_business_manage_insights scope, which is not requested.",
-            "unavailable_metrics": ["impressions", "reach", "likes", "comments", "shares", "saved", "engagement_rate"],
+            "reason": (
+                "Instagram insights require the instagram_business_manage_insights scope, which is not requested."
+            ),
+            "unavailable_metrics": [
+                "impressions",
+                "reach",
+                "likes",
+                "comments",
+                "shares",
+                "saved",
+                "engagement_rate",
+            ],
         }
 
 
