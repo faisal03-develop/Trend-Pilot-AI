@@ -73,6 +73,13 @@ class PublishResult:
 
 class SocialPublisher(ABC):
     platform: str
+    requires_image: bool = False
+    requires_public_media_url: bool = False
+    max_text_length: int | None = None
+
+    @property
+    def configured(self) -> bool:
+        return True
 
     @abstractmethod
     def authorization_url(self, *, state: str, code_challenge: str) -> str: ...
@@ -101,6 +108,17 @@ class SocialPublisher(ABC):
         image_bytes: bytes,
         idempotency_key: str,
     ) -> PublishResult: ...
+
+    async def publish_image_url(
+        self,
+        *,
+        access_token: str,
+        author_urn: str,
+        text: str,
+        image_url: str,
+        idempotency_key: str,
+    ) -> PublishResult:
+        raise NotImplementedError("This platform does not publish images from a URL")
 
     async def fetch_post_metrics(self, *, access_token: str, external_post_id: str) -> dict[str, Any]:
         raise NotImplementedError("This platform does not expose post metrics")

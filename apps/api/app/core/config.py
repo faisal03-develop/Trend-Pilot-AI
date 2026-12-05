@@ -66,6 +66,15 @@ class Settings(BaseSettings):
         default_factory=lambda: ["openid", "profile", "email", "w_member_social"]
     )
 
+    # Instagram (API with Instagram Login)
+    instagram_app_id: str | None = None
+    instagram_app_secret: str | None = None
+    instagram_redirect_uri: str = "http://localhost:8000/api/v1/integrations/instagram/callback/redirect"
+    instagram_api_version: str = "v27.0"
+    instagram_scopes: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["instagram_business_basic", "instagram_business_content_publish"]
+    )
+
     # Reddit (permission gated)
     reddit_client_id: str | None = None
     reddit_client_secret: str | None = None
@@ -136,7 +145,7 @@ class Settings(BaseSettings):
     analytics_collection_interval_minutes: int = 360
     cleanup_interval_hours: int = 24
 
-    @field_validator("cors_origins", "linkedin_scopes", mode="before")
+    @field_validator("cors_origins", "linkedin_scopes", "instagram_scopes", mode="before")
     @classmethod
     def parse_csv(cls, value: Any) -> Any:
         return _split_csv(value)
