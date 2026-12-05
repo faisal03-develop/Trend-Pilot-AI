@@ -13,6 +13,7 @@ Instagram has no idempotency header; timeouts and 5xx responses during
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 from urllib.parse import urlencode
 
@@ -41,6 +42,9 @@ REFRESH_TOKEN_URL = "https://graph.instagram.com/refresh_access_token"
 GRAPH_BASE_URL = "https://graph.instagram.com"
 
 RATE_LIMIT_CODES = {4, 17, 32, 613, 80007}
+AUTH_ERROR_CODES = {102, 190}
+CONTAINER_READY_CODES = {"FINISHED", "PUBLISHED"}
+CONTAINER_FAILED_CODES = {"ERROR", "EXPIRED"}
 
 
 class InstagramPublisher(SocialPublisher):
@@ -91,7 +95,9 @@ class InstagramPublisher(SocialPublisher):
 
     @staticmethod
     def _error_message(response: httpx.Response, error: dict[str, Any]) -> str:
-        message = error.get("message") or error.get("error_message") or response.text[:500]
+        message = (
+            error.get("message") or error.get("error_user_msg") or error.get("error_message") or response.text[:500]
+        )
         return str(message)
 
     @staticmethod
@@ -131,9 +137,12 @@ class InstagramPublisher(SocialPublisher):
         message = self._error_message(response, error)
         request_id = self._request_id(response)
         if response.status_code == 429 or code in RATE_LIMIT_CODES:
-            retry_after = int(response.headers.get("Retry-After", "60"))
+            try:
+                retry_after = int(response.headers.get("Retry-After", "60"))
+            except ValueError:
+                retry_after = 60
             raise SocialRateLimitError("Instagram rate limit reached", retry_after)
-        if response.status_code in {401, 403} or auth_error:
+        if response.status_code in {401, 403} or code in AUTH_ERROR_CODES or auth_error:
             raise SocialAuthError(f"Instagram authorization failed ({response.status_code}): {message}")
         if response.status_code >= 500:
             if ambiguous_on_timeout:
@@ -221,7 +230,6 @@ class InstagramPublisher(SocialPublisher):
         response = await self._request(
             "GET",
             f"{self._api_base}/me",
-            auth_error=True,
             headers={"Authorization": f"Bearer {access_token}"},
             params={"fields": "user_id,id,username,name,account_type,profile_picture_url"},
         )
@@ -256,6 +264,41 @@ class InstagramPublisher(SocialPublisher):
         _ = (access_token, author_urn, text, image_bytes, idempotency_key)
         raise SocialIntegrationError("Instagram publishing requires a public image URL; use publish_image_url instead")
 
+    async def _wait_for_container(
+        self,
+        *,
+        container_id: str,
+        headers: dict[str, str],
+        attempts: int = 5,
+        interval_seconds: float = 2.0,
+    ) -> None:
+        """Wait briefly for an image container to become publishable.
+
+        Instagram can take a moment to ingest the image. Publishing before the
+        container reports ``FINISHED`` returns a rejection, so poll a few times
+        first. Nothing has been published at this stage, which makes a timeout
+        safe to retry.
+        """
+
+        status_code: str | None = None
+        for attempt in range(attempts):
+            response = await self._request(
+                "GET",
+                f"{self._api_base}/{container_id}",
+                headers=headers,
+                params={"fields": "status_code"},
+            )
+            status_code = response.json().get("status_code")
+            if status_code in CONTAINER_READY_CODES:
+                return
+            if status_code in CONTAINER_FAILED_CODES:
+                raise SocialIntegrationError(
+                    f"Instagram media container failed with status {status_code}; attach a valid JPEG and retry"
+                )
+            if attempt < attempts - 1:
+                await asyncio.sleep(interval_seconds)
+        raise SocialTransientError(f"Instagram media container is not ready yet (status {status_code or 'unknown'})")
+
     async def publish_image_url(
         self,
         *,
@@ -269,7 +312,6 @@ class InstagramPublisher(SocialPublisher):
         container_response = await self._request(
             "POST",
             f"{self._api_base}/{author_urn}/media",
-            auth_error=True,
             headers=headers,
             data={"image_url": image_url, "caption": text[: self.max_text_length]},
         )
@@ -278,12 +320,12 @@ class InstagramPublisher(SocialPublisher):
             raise SocialAmbiguousError(
                 "Instagram created no media container id", request_id=self._request_id(container_response)
             )
+        await self._wait_for_container(container_id=str(container_id), headers=headers)
 
         publish_response = await self._request(
             "POST",
             f"{self._api_base}/{author_urn}/media_publish",
             ambiguous_on_timeout=True,
-            auth_error=True,
             headers=headers,
             data={"creation_id": container_id},
         )

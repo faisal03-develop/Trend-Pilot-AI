@@ -130,7 +130,7 @@ class AnalyticsService:
     async def sync(self, workspace_id: uuid.UUID) -> AnalyticsSyncResponse:
         """Refresh metrics from platform APIs and create a daily snapshot.
 
-        We never estimate metrics. LinkedIn currently returns an explicit
+        We never estimate metrics. Platforms currently return an explicit
         'unavailable' response unless approved analytics permissions exist.
         """
         now = datetime.now(UTC)
@@ -226,7 +226,7 @@ class AnalyticsService:
             snapshots_created=1,
             unavailable_metrics=sorted(unavailable),
             message=(
-                "Metrics refreshed. Some LinkedIn metrics are unavailable without approved analytics access."
+                "Metrics refreshed. Some platform metrics are unavailable without approved analytics access."
                 if unavailable
                 else "Metrics refreshed from platform APIs."
             ),
