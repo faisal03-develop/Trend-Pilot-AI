@@ -121,7 +121,7 @@ make typecheck     # mypy
 
 The test suite uses SQLite + `aiosqlite` with the same SQLAlchemy models, so it runs without external services. Production uses PostgreSQL + `asyncpg`.
 
-Covered scenarios include authentication and refresh-token reuse, workspace isolation, trend scoring, lifecycle classification, content quality checks, collector normalisation, Reddit gating, rate-limit handling, approval version binding and publishing idempotency.
+Covered scenarios include authentication and refresh-token reuse, workspace isolation, trend scoring, lifecycle classification, content quality checks, collector normalisation, Reddit gating, rate-limit handling, approval version binding, LinkedIn publishing idempotency and Instagram OAuth/media preparation.
 
 ## API
 
@@ -147,6 +147,8 @@ See `docs/api/endpoints.md` for the endpoint map.
 | S3-compatible storage | Optional | Required for Instagram unless a public HTTPS media host/tunnel is configured |
 | SMTP email | Optional | Falls back to a console sender |
 | Billing provider | Disabled | No payment is reported successful without a real webhook |
+
+Setup guides: `docs/integrations/linkedin.md` and `docs/integrations/instagram.md`.
 
 ### Analytics honesty
 

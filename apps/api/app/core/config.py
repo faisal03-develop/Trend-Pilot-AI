@@ -60,8 +60,8 @@ class Settings(BaseSettings):
     # LinkedIn
     linkedin_client_id: str | None = None
     linkedin_client_secret: str | None = None
-    linkedin_redirect_uri: str = "http://localhost:8000/api/v1/integrations/linkedin/callback"
-    linkedin_api_version: str = "202501"
+    linkedin_redirect_uri: str = "http://localhost:8000/api/v1/integrations/linkedin/callback/redirect"
+    linkedin_api_version: str = "202611"
     linkedin_scopes: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["openid", "profile", "email", "w_member_social"]
     )
