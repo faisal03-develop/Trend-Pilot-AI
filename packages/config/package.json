@@ -1,0 +1,12 @@
+{
+  "name": "@trendpilot/config",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./tailwind/preset.js",
+  "exports": {
+    "./tailwind": "./tailwind/preset.js",
+    "./eslint/next": "./eslint/next.mjs",
+    "./typescript/base.json": "./typescript/base.json",
+    "./typescript/nextjs.json": "./typescript/nextjs.json"
+  }
+}
