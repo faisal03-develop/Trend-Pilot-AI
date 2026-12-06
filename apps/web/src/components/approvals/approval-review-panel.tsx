@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Check, X } from 'lucide-react';
+import { Check, Send, X } from 'lucide-react';
 import type { ContentDraft } from '@trendpilot/contracts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,10 +13,14 @@ export function ApprovalReviewPanel({
   draft,
   onApprove,
   onReject,
+  onPublishNow,
+  publishing = false,
 }: {
   draft: ContentDraft;
   onApprove: () => void;
   onReject: () => void;
+  onPublishNow: () => void;
+  publishing?: boolean;
 }) {
   return (
     <div className="rounded border border-light-outline-variant bg-light-surface-container-lowest dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest p-6 flex flex-col gap-5">
@@ -111,9 +115,13 @@ export function ApprovalReviewPanel({
           >
             Edit in Studio
           </Link>
-          <Button variant="primary" onClick={onApprove}>
+          <Button variant="secondary" onClick={onApprove}>
             <Check className="w-4 h-4" aria-hidden="true" />
             <span>Approve &amp; Schedule</span>
+          </Button>
+          <Button variant="accent" onClick={onPublishNow} disabled={publishing}>
+            <Send className="w-4 h-4" aria-hidden="true" />
+            <span>{publishing ? 'Publishing…' : 'Publish Now'}</span>
           </Button>
         </div>
       </footer>

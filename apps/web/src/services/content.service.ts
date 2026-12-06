@@ -1,4 +1,4 @@
-import type { ContentDraft, ContentIdea } from '@trendpilot/contracts';
+import type { ContentDraft, ContentFormat, ContentIdea } from '@trendpilot/contracts';
 import { INITIAL_DRAFTS, RECOMMENDED_IDEAS } from './mock-data';
 import { env } from '@/config/env';
 import { API_ENDPOINTS, apiRequest } from '@/lib/api';
@@ -80,6 +80,69 @@ export async function listContentDrafts(): Promise<ContentDraft[]> {
 export async function getDraftById(contentId: string): Promise<ContentDraft | undefined> {
   if (env.useMockData) return INITIAL_DRAFTS.find((d) => d.id === contentId);
   return toDraft(await apiRequest<BackendContent>(API_ENDPOINTS.contentById(contentId)));
+}
+
+export interface ContentDraftInput {
+  title: string;
+  body: string;
+  format: ContentFormat;
+  contentAngle?: string;
+  suggestedAudience?: string;
+  writingStyle?: string;
+}
+
+export async function createDraft(input: ContentDraftInput): Promise<ContentDraft> {
+  const item = await apiRequest<BackendContent>(API_ENDPOINTS.contentDrafts, {
+    method: 'POST',
+    body: JSON.stringify({
+      title: input.title,
+      body: input.body,
+      format: input.format,
+      content_angle: input.contentAngle ?? null,
+      suggested_audience: input.suggestedAudience ?? null,
+      writing_style: input.writingStyle ?? 'professional',
+    }),
+  });
+  return toDraft(item);
+}
+
+export interface ContentDraftUpdate {
+  title: string;
+  body: string;
+  contentAngle?: string;
+  suggestedAudience?: string;
+  changeSummary?: string;
+}
+
+export async function updateDraft(
+  contentId: string,
+  input: ContentDraftUpdate,
+): Promise<ContentDraft> {
+  // The editor renders a single body. Clear the structured fields so the
+  // publish composer does not duplicate text that is already in `body`.
+  const item = await apiRequest<BackendContent>(API_ENDPOINTS.contentById(contentId), {
+    method: 'PATCH',
+    body: JSON.stringify({
+      title: input.title,
+      body: input.body,
+      hook: null,
+      conclusion: null,
+      call_to_action: null,
+      hashtags: [],
+      content_angle: input.contentAngle ?? null,
+      suggested_audience: input.suggestedAudience ?? null,
+      change_summary: input.changeSummary ?? 'Edited in Content Studio',
+    }),
+  });
+  return toDraft(item);
+}
+
+export async function submitDraftForReview(contentId: string): Promise<ContentDraft> {
+  const item = await apiRequest<BackendContent>(API_ENDPOINTS.contentSubmitReview(contentId), {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+  return toDraft(item);
 }
 
 export async function listRecommendedIdeas(): Promise<ContentIdea[]> {

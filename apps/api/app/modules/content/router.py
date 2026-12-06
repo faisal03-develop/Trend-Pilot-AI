@@ -7,6 +7,7 @@ from app.api.dependencies.workspace import WorkspaceContext, require_permission
 from app.core.permissions import Permission
 from app.modules.content.quality_checks import detect_unsupported_claims, evaluate_content
 from app.modules.content.schemas import (
+    ContentCreate,
     ContentGenerateRequest,
     ContentRead,
     ContentSourceInput,
@@ -39,6 +40,16 @@ async def generate_content(
     ctx: WorkspaceContext = Depends(require_permission(Permission.CONTENT_CREATE)),
 ) -> ContentRead:
     return ContentRead.model_validate(await ContentService(ctx.db).generate(ctx.workspace_id, ctx.user.id, payload))
+
+
+@router.post("", response_model=ContentRead, status_code=status.HTTP_201_CREATED)
+async def create_content(
+    payload: ContentCreate,
+    ctx: WorkspaceContext = Depends(require_permission(Permission.CONTENT_CREATE)),
+) -> ContentRead:
+    return ContentRead.model_validate(
+        await ContentService(ctx.db).create(ctx.workspace_id, ctx.user.id, payload)
+    )
 
 
 @router.get("", response_model=Page[ContentRead])

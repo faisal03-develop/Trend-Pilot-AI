@@ -19,6 +19,7 @@ from app.modules.publishing.schemas import (
     ScheduleRequest,
 )
 from app.modules.publishing.service import PublishingService
+from app.modules.social_accounts.models import SocialAccount
 from app.shared.schemas.common import MessageResponse, Page
 from fastapi import APIRouter, Depends, Query, status
 
@@ -32,11 +33,22 @@ async def publish(
     ctx: WorkspaceContext = Depends(require_permission(Permission.CONTENT_PUBLISH)),
     sync: bool = Query(default=False, description="Execute inline (development/testing only)"),
 ) -> PublishResponse:
-    job = await PublishingService(ctx.db).publish_now(ctx.workspace_id, ctx.user.id, payload, sync=sync)
+    service = PublishingService(ctx.db)
+    job = await service.publish_now(ctx.workspace_id, ctx.user.id, payload, sync=sync)
+    published = await service.repo.published_for_job(job.id)
+    if job.status == "published":
+        message = "Published"
+    elif job.status == "needs_reconciliation":
+        message = "The publish result is ambiguous. Check the platform before retrying."
+    elif job.status == "failed":
+        message = job.last_error or "Publishing failed"
+    else:
+        message = f"Publishing job {job.status}"
     return PublishResponse(
         job_id=job.id,
         status=job.status,
-        message="Published" if job.status == "published" else "Publishing job queued",
+        message=message,
+        published_post=PublishedPostRead.model_validate(published) if published is not None else None,
     )
 
 
@@ -94,10 +106,25 @@ async def published_for_content(
     ctx: WorkspaceContext = Depends(require_permission(Permission.CONTENT_VIEW)),
     content_id: uuid.UUID | None = Query(default=None),
 ) -> list[PublishedPostRead]:
+    repo = PublishingService(ctx.db).repo
     if content_id is None:
-        return []
-    items = await PublishingService(ctx.db).repo.published_for_content(content_id)
-    return [PublishedPostRead.model_validate(item) for item in items if item.workspace_id == ctx.workspace_id]
+        items = await repo.list_published(ctx.workspace_id)
+    else:
+        items = [
+            item
+            for item in await repo.published_for_content(content_id)
+            if item.workspace_id == ctx.workspace_id
+        ]
+    results: list[PublishedPostRead] = []
+    for item in items:
+        read = PublishedPostRead.model_validate(item)
+        post = await ctx.db.get(ContentPost, item.content_post_id)
+        account = await ctx.db.get(SocialAccount, item.social_account_id)
+        read.content_title = post.title if post is not None else None
+        read.format = post.format if post is not None else None
+        read.platform = account.platform if account is not None else None
+        results.append(read)
+    return results
 
 
 @router.get("/calendar", response_model=list[CalendarEntry])

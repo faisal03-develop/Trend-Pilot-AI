@@ -20,6 +20,7 @@ from app.modules.content.models import ContentIdea, ContentPost, ContentSource
 from app.modules.content.quality_checks import detect_unsupported_claims, evaluate_content
 from app.modules.content.repository import ContentRepository
 from app.modules.content.schemas import (
+    ContentCreate,
     ContentGenerateRequest,
     ContentSourceInput,
     ContentUpdate,
@@ -264,6 +265,67 @@ class ContentService:
             offset=(page - 1) * page_size,
             limit=page_size,
         )
+
+    async def create(
+        self, workspace_id: uuid.UUID, user_id: uuid.UUID, payload: ContentCreate
+    ) -> ContentPost:
+        """Create a content draft from an author-supplied body.
+
+        This is the manual counterpart to AI generation. It is used by the
+        Content Studio's instant-publish flow so the exact text the author
+        reviewed is the text that gets approved and published.
+        """
+
+        hashtags = [tag if tag.startswith("#") else f"#{tag}" for tag in payload.hashtags]
+        quality = evaluate_content(
+            title=payload.title,
+            hook=payload.hook,
+            body=payload.body,
+            conclusion=payload.conclusion,
+            hashtags=hashtags,
+            sources=payload.sources,
+        )
+        post = ContentPost(
+            workspace_id=workspace_id,
+            title=payload.title,
+            format=str(payload.format),
+            status=str(ContentStatus.DRAFT),
+            body=payload.body,
+            hook=payload.hook,
+            conclusion=payload.conclusion,
+            call_to_action=payload.call_to_action,
+            hashtags=hashtags,
+            sources=payload.sources,
+            content_angle=payload.content_angle,
+            suggested_audience=payload.suggested_audience,
+            writing_style=payload.writing_style,
+            quality_score=quality.score,
+            quality_report={
+                **quality.as_report(),
+                "unsupported_claims": detect_unsupported_claims(payload.body, payload.sources),
+            },
+            created_by_id=user_id,
+        )
+        self.db.add(post)
+        await self.db.flush()
+        version = make_version(
+            post,
+            version=1,
+            title=post.title,
+            body=post.body,
+            hook=post.hook,
+            conclusion=post.conclusion,
+            call_to_action=post.call_to_action,
+            hashtags=post.hashtags,
+            change_summary="Created manually",
+            created_by_id=user_id,
+        )
+        self.db.add(version)
+        await self.db.flush()
+        post.current_version_id = version.id
+        await self.db.commit()
+        await self.db.refresh(post)
+        return post
 
     async def update(
         self, workspace_id: uuid.UUID, content_id: uuid.UUID, user_id: uuid.UUID, payload: ContentUpdate

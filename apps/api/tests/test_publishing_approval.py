@@ -194,6 +194,39 @@ async def test_publish_now_is_idempotent(seeded, session_factory):
         assert count == 1
 
 
+class _SuccessPublisher:
+    async def publish_text(self, **kwargs) -> PublishResult:
+        return PublishResult(
+            external_post_id="urn:li:share:sync-1",
+            post_url="https://www.linkedin.com/feed/update/urn:li:share:sync-1/",
+            request_id="req-sync",
+        )
+
+    async def publish_image(self, **kwargs) -> PublishResult:
+        return await self.publish_text(**kwargs)
+
+
+@pytest.mark.asyncio
+async def test_sync_publish_records_published_post(seeded, session_factory, monkeypatch):
+    ids = await _workspace_with_approved_content(session_factory)
+    await _approve(session_factory, ids)
+    monkeypatch.setattr("app.modules.publishing.service.get_publisher", lambda platform: _SuccessPublisher())
+
+    async with session_factory() as session:
+        job = await PublishingService(session).publish_now(
+            ids["workspace_id"],
+            ids["user_id"],
+            PublishRequest(content_id=ids["post_id"], social_account_id=ids["account_id"], confirm=True),
+            sync=True,
+        )
+        assert job.status == "published", job.last_error
+
+        published = await PublishingService(session).repo.published_for_job(job.id)
+        assert published is not None
+        assert published.external_post_id == "urn:li:share:sync-1"
+        assert published.post_url == "https://www.linkedin.com/feed/update/urn:li:share:sync-1/"
+
+
 class _AmbiguousPublisher:
     async def publish_text(self, **kwargs) -> PublishResult:
         raise SocialAmbiguousError("LinkedIn timed out after accepting the request", request_id="req-ambiguous")

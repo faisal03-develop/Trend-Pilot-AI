@@ -52,6 +52,22 @@ class ContentGenerateRequest(BaseModel):
     additional_instructions: str | None = Field(default=None, max_length=2000)
 
 
+class ContentCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=500)
+    body: str = Field(min_length=1)
+    hook: str | None = None
+    conclusion: str | None = None
+    call_to_action: str | None = None
+    hashtags: list[str] = Field(default_factory=list)
+    format: ContentFormat = ContentFormat.TEXT
+    content_angle: str | None = Field(default=None, max_length=500)
+    suggested_audience: str | None = Field(default=None, max_length=255)
+    writing_style: str = Field(
+        default="professional", pattern="^(professional|educational|conversational|analytical|thought_leadership)$"
+    )
+    sources: list[dict] = Field(default_factory=list)
+
+
 class ContentUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=500)
     body: str | None = None

@@ -6,18 +6,25 @@ import { useRouter } from 'next/navigation';
 import { PageHeader } from '@/components/layout/page-header';
 import { StatusBanner } from '@/components/feedback/status-banner';
 import { EmptyState } from '@/components/feedback/empty-state';
+import { PublishNowModal } from '@/components/modals/publish-now-modal';
 import { ApprovalQueueItemCard, ApprovalReviewPanel } from '@/components/approvals';
+import { toWritingStyle, usePublishNow } from '@/features/publishing/use-publish-now';
 import { ROUTES } from '@/lib/constants/routes';
 import { useContentStore } from '@/stores/content.store';
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function ApprovalQueueView() {
   const router = useRouter();
+  const publisher = usePublishNow();
   const drafts = useContentStore((s) => s.drafts);
   const approveAndSchedule = useContentStore((s) => s.approveAndSchedule);
   const rejectDraft = useContentStore((s) => s.rejectDraft);
 
   const pendingDrafts = drafts.filter((d) => d.status === 'awaiting_approval');
   const [selectedId, setSelectedId] = useState<string>(pendingDrafts[0]?.id ?? '');
+  const [publishOpen, setPublishOpen] = useState(false);
 
   const activeDraft =
     pendingDrafts.find((d) => d.id === selectedId) ?? pendingDrafts[0];
@@ -27,6 +34,29 @@ export function ApprovalQueueView() {
     if (goToCalendar) {
       router.push(ROUTES.calendar);
     }
+  }
+
+  async function handleOpenPublish() {
+    if (!activeDraft) return;
+    publisher.reset();
+    setPublishOpen(true);
+    await publisher.loadAccount();
+  }
+
+  async function handleConfirmPublish() {
+    if (!activeDraft || !publisher.account) return;
+    await publisher.publish(
+      {
+        contentId: UUID_PATTERN.test(activeDraft.id) ? activeDraft.id : null,
+        title: activeDraft.title,
+        body: activeDraft.body,
+        format: activeDraft.format,
+        contentAngle: activeDraft.angle,
+        suggestedAudience: activeDraft.targetAudience,
+        writingStyle: toWritingStyle(activeDraft.tone),
+      },
+      publisher.account,
+    );
   }
 
   return (
@@ -41,6 +71,18 @@ export function ApprovalQueueView() {
           />
         }
       />
+
+      {publisher.stage === 'published' ? (
+        <StatusBanner
+          tone="info"
+          title="Published to LinkedIn"
+          message={
+            publisher.publishedUrl
+              ? `This post is live at ${publisher.publishedUrl}`
+              : 'This post is live on your connected LinkedIn profile.'
+          }
+        />
+      ) : null}
 
       {pendingDrafts.length === 0 ? (
         <EmptyState
@@ -83,11 +125,29 @@ export function ApprovalQueueView() {
                 draft={activeDraft}
                 onApprove={() => handleApprove(activeDraft.id, true)}
                 onReject={() => rejectDraft(activeDraft.id)}
+                onPublishNow={handleOpenPublish}
+                publishing={publisher.busy}
               />
             ) : null}
           </div>
         </section>
       )}
+
+      <PublishNowModal
+        open={publishOpen}
+        onClose={() => {
+          if (!publisher.busy) setPublishOpen(false);
+        }}
+        onConfirm={handleConfirmPublish}
+        stage={publisher.stage}
+        error={publisher.error}
+        account={publisher.account}
+        checkingAccount={publisher.checkingAccount}
+        title={activeDraft?.title ?? 'Untitled draft'}
+        preview={activeDraft?.body ?? ''}
+        publishedUrl={publisher.publishedUrl}
+        requiresReconciliation={publisher.requiresReconciliation}
+      />
     </div>
   );
 }

@@ -69,6 +69,25 @@ class PublishingRepository:
             .all()
         )
 
+    async def list_published(self, workspace_id: uuid.UUID, limit: int = 100) -> list[PublishedPost]:
+        return list(
+            (
+                await self.db.execute(
+                    select(PublishedPost)
+                    .where(PublishedPost.workspace_id == workspace_id)
+                    .order_by(PublishedPost.published_at.desc())
+                    .limit(limit)
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    async def published_for_job(self, job_id: uuid.UUID) -> PublishedPost | None:
+        return (
+            await self.db.execute(select(PublishedPost).where(PublishedPost.publishing_job_id == job_id))
+        ).scalar_one_or_none()
+
     async def next_attempt_number(self, job_id: uuid.UUID) -> int:
         value = (
             await self.db.execute(

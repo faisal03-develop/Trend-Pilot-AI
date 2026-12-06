@@ -1,6 +1,6 @@
 'use client';
 
-import { Eye, RotateCw } from 'lucide-react';
+import { Eye, RotateCw, Send } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/input';
@@ -18,6 +18,8 @@ export function LinkedInDraftEditor({
   onSaveDraft,
   onPreview,
   onSubmitForApproval,
+  onPublishNow,
+  publishing = false,
 }: {
   body: string;
   qualityScore: number;
@@ -29,6 +31,8 @@ export function LinkedInDraftEditor({
   onSaveDraft: () => void;
   onPreview: () => void;
   onSubmitForApproval: () => void;
+  onPublishNow: () => void;
+  publishing?: boolean;
 }) {
   const overLimit = body.length > LINKEDIN_MAX_CHARS;
 
@@ -94,13 +98,17 @@ export function LinkedInDraftEditor({
           </Button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" onClick={onPreview}>
             <Eye className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Preview Post</span>
           </Button>
-          <Button variant="primary" onClick={onSubmitForApproval}>
+          <Button variant="secondary" onClick={onSubmitForApproval}>
             Submit for Approval
+          </Button>
+          <Button variant="accent" onClick={onPublishNow} disabled={publishing}>
+            <Send className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{publishing ? 'Publishing…' : 'Publish Now'}</span>
           </Button>
         </div>
       </div>

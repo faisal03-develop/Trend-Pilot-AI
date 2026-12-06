@@ -74,6 +74,11 @@ class PublishedPostRead(BaseModel):
     published_at: datetime
     status: str
     created_at: datetime
+    # Denormalized display fields populated by the router so the client can
+    # render a human-readable history without extra round trips.
+    content_title: str | None = None
+    platform: str | None = None
+    format: str | None = None
 
 
 class PublishResponse(BaseModel):

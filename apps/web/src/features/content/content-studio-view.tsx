@@ -4,15 +4,22 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FileText, Image as ImageIcon, Info, Layers } from 'lucide-react';
 import type { CarouselSlide, ContentDraft, ContentFormat } from '@trendpilot/contracts';
+import { StatusBanner } from '@/components/feedback/status-banner';
 import { PageHeader } from '@/components/layout/page-header';
 import { Tabs } from '@/components/ui/tabs';
 import { StudioConfigPanel, type StudioConfigValues } from '@/components/content';
 import { LinkedInDraftEditor } from '@/components/editor';
 import { CarouselBuilder, PostVisualGenerator } from '@/components/media';
 import { PostPreviewModal } from '@/components/modals/post-preview-modal';
+import { PublishNowModal } from '@/components/modals/publish-now-modal';
+import { toWritingStyle, usePublishNow } from '@/features/publishing/use-publish-now';
 import { ROUTES } from '@/lib/constants/routes';
+import { createDraft, updateDraft } from '@/services/content.service';
 import { TREND_ITEMS } from '@/services/mock-data';
 import { useContentStore } from '@/stores/content.store';
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function ContentStudioView({
   initialDraft,
@@ -24,7 +31,8 @@ export function ContentStudioView({
   initialFormat?: ContentFormat;
 }) {
   const router = useRouter();
-  const updateDraft = useContentStore((s) => s.updateDraft);
+  const publisher = usePublishNow();
+  const updateLocalDraft = useContentStore((s) => s.updateDraft);
   const submitForApproval = useContentStore((s) => s.submitForApproval);
 
   const [format, setFormat] = useState<ContentFormat>(initialFormat ?? initialDraft.format);
@@ -54,10 +62,15 @@ export function ContentStudioView({
   );
   const [selectedSlideId, setSelectedSlideId] = useState(slides[0]?.id ?? 's1');
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [contentId, setContentId] = useState<string | null>(() =>
+    UUID_PATTERN.test(initialDraft.id) ? initialDraft.id : null,
+  );
 
   const selectedTrend =
     TREND_ITEMS.find((t) => t.id === config.trendId) ?? TREND_ITEMS[0];
+  const draftTitle = `${selectedTrend.title} — ${config.angle.split(' (')[0]}`;
 
   function handleGenerateContent() {
     const ctaLine =
@@ -76,27 +89,55 @@ export function ContentStudioView({
     setStatusMessage('Generated updated draft from trend intelligence');
   }
 
-  function handleSaveDraft() {
-    updateDraft(initialDraft.id, {
-      body,
-      format,
-      trendId: config.trendId,
-      trendTitle: selectedTrend.title,
-      angle: config.angle,
-      targetAudience: config.targetAudience,
-      tone: config.tone,
-      lengthPreset: config.lengthPreset,
-      language: config.language,
-      ctaPreference: config.ctaPreference,
-      imagePrompt,
-      slides,
-    });
-    setStatusMessage('Draft saved locally');
+  async function handleSaveDraft() {
+    try {
+      let savedId = contentId;
+      if (savedId) {
+        await updateDraft(savedId, {
+          title: draftTitle,
+          body,
+          contentAngle: config.angle,
+          suggestedAudience: config.targetAudience,
+          changeSummary: 'Saved in Content Studio',
+        });
+      } else {
+        const created = await createDraft({
+          title: draftTitle,
+          body,
+          format,
+          contentAngle: config.angle,
+          suggestedAudience: config.targetAudience,
+          writingStyle: toWritingStyle(config.tone),
+        });
+        savedId = created.id;
+        setContentId(created.id);
+        router.replace(ROUTES.contentStudioDraft(created.id));
+      }
+      updateLocalDraft(initialDraft.id, {
+        body,
+        format,
+        trendId: config.trendId,
+        trendTitle: selectedTrend.title,
+        angle: config.angle,
+        targetAudience: config.targetAudience,
+        tone: config.tone,
+        lengthPreset: config.lengthPreset,
+        language: config.language,
+        ctaPreference: config.ctaPreference,
+        imagePrompt,
+        slides,
+      });
+      setStatusMessage('Draft saved');
+    } catch (saveError) {
+      setStatusMessage(
+        saveError instanceof Error ? saveError.message : 'Unable to save this draft',
+      );
+    }
   }
 
   function handleSubmitForApproval() {
     submitForApproval(initialDraft.id, {
-      title: `${selectedTrend.title} — ${config.angle.split(' (')[0]}`,
+      title: draftTitle,
       body,
       format,
       trendId: config.trendId,
@@ -109,6 +150,31 @@ export function ContentStudioView({
       slides: format === 'carousel' ? slides : undefined,
     });
     router.push(ROUTES.approvals);
+  }
+
+  async function handleOpenPublish() {
+    publisher.reset();
+    setPublishOpen(true);
+    await publisher.loadAccount();
+  }
+
+  async function handleConfirmPublish() {
+    if (!publisher.account) return;
+    const result = await publisher.publish(
+      {
+        contentId,
+        title: draftTitle,
+        body,
+        format,
+        contentAngle: config.angle,
+        suggestedAudience: config.targetAudience,
+        writingStyle: toWritingStyle(config.tone),
+      },
+      publisher.account,
+    );
+    if (result) {
+      setContentId(result.contentId);
+    }
   }
 
   function handleAddHashtag(tag: string) {
@@ -148,6 +214,18 @@ export function ContentStudioView({
         }
       />
 
+      {publisher.stage === 'published' ? (
+        <StatusBanner
+          tone="info"
+          title="Published to LinkedIn"
+          message={
+            publisher.publishedUrl
+              ? `This post is live at ${publisher.publishedUrl}`
+              : 'This post is live on your connected LinkedIn profile.'
+          }
+        />
+      ) : null}
+
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg items-start">
         <StudioConfigPanel
           values={config}
@@ -167,6 +245,8 @@ export function ContentStudioView({
             onSaveDraft={handleSaveDraft}
             onPreview={() => setPreviewOpen(true)}
             onSubmitForApproval={handleSubmitForApproval}
+            onPublishNow={handleOpenPublish}
+            publishing={publisher.busy}
           />
 
           {format === 'text' ? (
@@ -212,6 +292,22 @@ export function ContentStudioView({
         content={body}
         format={format}
         imageUrl={initialDraft.imageUrl ?? '/images/post_diagram_agentic.jpg'}
+      />
+
+      <PublishNowModal
+        open={publishOpen}
+        onClose={() => {
+          if (!publisher.busy) setPublishOpen(false);
+        }}
+        onConfirm={handleConfirmPublish}
+        stage={publisher.stage}
+        error={publisher.error}
+        account={publisher.account}
+        checkingAccount={publisher.checkingAccount}
+        title={draftTitle}
+        preview={body}
+        publishedUrl={publisher.publishedUrl}
+        requiresReconciliation={publisher.requiresReconciliation}
       />
     </div>
   );
