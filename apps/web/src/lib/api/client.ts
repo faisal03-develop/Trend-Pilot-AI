@@ -1,4 +1,5 @@
 import { env } from '@/config/env';
+import { API_ENDPOINTS } from './endpoints';
 
 export class ApiError extends Error {
   constructor(
@@ -31,7 +32,26 @@ export interface AuthSession {
   activeWorkspaceId?: string;
 }
 
+interface TokenPairResponse {
+  access_token: string;
+  refresh_token: string;
+  expires_in: number;
+  user: AuthSession['user'];
+  workspaces: AuthSession['workspaces'];
+}
+
 const SESSION_KEY = 'trendpilot.auth';
+
+// Endpoints that must not trigger an automatic refresh/retry:
+// a 401 from them means bad credentials, not an expired access token.
+const NO_REFRESH_PATHS = new Set<string>([
+  API_ENDPOINTS.authLogin,
+  API_ENDPOINTS.authRegister,
+  API_ENDPOINTS.authRefresh,
+  API_ENDPOINTS.authLogout,
+]);
+
+let refreshInFlight: Promise<AuthSession | null> | null = null;
 
 export function getStoredSession(): AuthSession | null {
   if (typeof window === 'undefined') return null;
@@ -61,12 +81,38 @@ export function setActiveWorkspace(workspaceId: string): AuthSession | null {
   return updated;
 }
 
-export async function apiRequest<T>(
-  path: string,
-  init?: RequestInit,
-): Promise<T> {
-  const url = path.startsWith('http') ? path : `${env.apiUrl}${path}`;
-  const session = getStoredSession();
+async function performRefresh(): Promise<AuthSession | null> {
+  const current = getStoredSession();
+  if (!current?.refreshToken) return null;
+  try {
+    const response = await fetch(`${env.apiUrl}${API_ENDPOINTS.authRefresh}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: current.refreshToken }),
+    });
+    if (!response.ok) return null;
+    const payload = (await response.json()) as TokenPairResponse;
+    const activeWorkspaceId =
+      current.activeWorkspaceId &&
+      payload.workspaces.some((workspace) => workspace.id === current.activeWorkspaceId)
+        ? current.activeWorkspaceId
+        : payload.workspaces[0]?.id;
+    const next: AuthSession = {
+      accessToken: payload.access_token,
+      refreshToken: payload.refresh_token,
+      expiresIn: payload.expires_in,
+      user: payload.user,
+      workspaces: payload.workspaces,
+      activeWorkspaceId,
+    };
+    storeSession(next);
+    return next;
+  } catch {
+    return null;
+  }
+}
+
+function buildHeaders(init: RequestInit | undefined, session: AuthSession | null): Headers {
   const headers = new Headers(init?.headers);
   headers.set('Content-Type', headers.get('Content-Type') ?? 'application/json');
   if (session?.accessToken) {
@@ -75,10 +121,42 @@ export async function apiRequest<T>(
   if (session?.activeWorkspaceId) {
     headers.set('X-Workspace-ID', session.activeWorkspaceId);
   }
-  const response = await fetch(url, {
+  return headers;
+}
+
+function send(url: string, init: RequestInit | undefined): Promise<Response> {
+  return fetch(url, {
     ...init,
-    headers,
+    headers: buildHeaders(init, getStoredSession()),
   });
+}
+
+export async function apiRequest<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  const url = path.startsWith('http') ? path : `${env.apiUrl}${path}`;
+  const canRefresh = !NO_REFRESH_PATHS.has(path);
+  let response = await send(url, init);
+
+  if (response.status === 401 && canRefresh && getStoredSession()?.refreshToken) {
+    // Share one refresh across concurrent 401s so we don't rotate the token twice.
+    refreshInFlight ??= performRefresh().finally(() => {
+      refreshInFlight = null;
+    });
+    const refreshed = await refreshInFlight;
+    if (refreshed) {
+      response = await send(url, init);
+    } else {
+      // The refresh token is expired or revoked; force a clean sign-in.
+      clearSession();
+      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+        // Full reload intentionally clears stale in-memory stores after sign-out.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        window.location.assign('/login');
+      }
+    }
+  }
 
   if (!response.ok) {
     let payload: Record<string, unknown> | null = null;

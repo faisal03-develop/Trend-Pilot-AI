@@ -1,7 +1,5 @@
-import { ExploreTrendsView } from '@/features/trends/explore-trends-view';
-import { listTrends } from '@/services/trends.service';
+import { TrendsPageView } from '@/features/trends';
 
-export default async function TrendsPage() {
-  const trends = await listTrends();
-  return <ExploreTrendsView initialTrends={trends} />;
+export default function TrendsPage() {
+  return <TrendsPageView />;
 }
