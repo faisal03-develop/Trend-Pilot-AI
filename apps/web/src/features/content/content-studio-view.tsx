@@ -48,6 +48,7 @@ export function ContentStudioView({
   });
 
   const [body, setBody] = useState(initialDraft.body);
+  const [title, setTitle] = useState(initialDraft.title);
   const [imagePrompt, setImagePrompt] = useState(
     initialDraft.imagePrompt ??
       'Minimalist technical architecture diagram of an AI coding agent verification loop, deep indigo on off-white',
@@ -70,7 +71,6 @@ export function ContentStudioView({
 
   const selectedTrend =
     TREND_ITEMS.find((t) => t.id === config.trendId) ?? TREND_ITEMS[0];
-  const draftTitle = `${selectedTrend.title} — ${config.angle.split(' (')[0]}`;
 
   function handleGenerateContent() {
     const ctaLine =
@@ -86,6 +86,7 @@ export function ContentStudioView({
 
     const generated = `${selectedTrend.summary}\n\nKey takeaway (${config.tone.toLowerCase()} · ${config.targetAudience}):\n${selectedTrend.whyTrending}${ctaLine}${hashtagLine}`;
     setBody(generated);
+    setTitle(`${selectedTrend.title} — ${config.angle.split(' (')[0]}`);
     setStatusMessage('Generated updated draft from trend intelligence');
   }
 
