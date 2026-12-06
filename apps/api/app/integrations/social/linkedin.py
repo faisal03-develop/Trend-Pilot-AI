@@ -57,6 +57,11 @@ class LinkedInPublisher(SocialPublisher):
         }
 
     def authorization_url(self, *, state: str, code_challenge: str) -> str:
+        # LinkedIn's standard 3-legged OAuth flow does not implement PKCE. It
+        # ignores code_challenge on authorize but rejects code_verifier during
+        # the token exchange, so PKCE must be omitted entirely. The signed,
+        # expiring state JWT still provides CSRF protection.
+        _ = code_challenge
         if not settings.linkedin_client_id:
             raise SocialIntegrationError("LINKEDIN_CLIENT_ID is not configured")
         params = {
@@ -65,8 +70,6 @@ class LinkedInPublisher(SocialPublisher):
             "redirect_uri": settings.linkedin_redirect_uri,
             "state": state,
             "scope": " ".join(settings.linkedin_scopes),
-            "code_challenge": code_challenge,
-            "code_challenge_method": "S256",
         }
         return f"{AUTHORIZE_URL}?{urlencode(params)}"
 
@@ -86,7 +89,15 @@ class LinkedInPublisher(SocialPublisher):
             retry_after = int(response.headers.get("Retry-After", "60"))
             raise SocialRateLimitError("LinkedIn rate limit reached", retry_after)
         if response.status_code in {401, 403}:
-            raise SocialAuthError(f"LinkedIn authorization failed ({response.status_code})")
+            logger.warning(
+                "linkedin_auth_rejected",
+                extra={
+                    "url": url,
+                    "status_code": response.status_code,
+                    "response_body": response.text[:500],
+                },
+            )
+            raise SocialAuthError(f"LinkedIn authorization failed ({response.status_code}): {response.text[:300]}")
         if response.status_code >= 500:
             raise SocialAmbiguousError(
                 f"LinkedIn returned {response.status_code}; publish state is unknown",
@@ -99,6 +110,9 @@ class LinkedInPublisher(SocialPublisher):
         return response
 
     async def exchange_code(self, *, code: str, code_verifier: str) -> OAuthTokens:
+        # LinkedIn rejects token exchanges that include a code_verifier (PKCE),
+        # even one that matches the code_challenge from the authorize request.
+        _ = code_verifier
         response = await self._request(
             "POST",
             TOKEN_URL,
@@ -108,7 +122,6 @@ class LinkedInPublisher(SocialPublisher):
                 "redirect_uri": settings.linkedin_redirect_uri,
                 "client_id": settings.linkedin_client_id,
                 "client_secret": settings.linkedin_client_secret,
-                "code_verifier": code_verifier,
             },
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )

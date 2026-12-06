@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from app.api.dependencies.auth import DbSession
 from app.api.dependencies.workspace import WorkspaceContext, require_permission
 from app.core.config import settings
-from app.core.exceptions import BadRequestError
+from app.core.exceptions import AppError, BadRequestError
+from app.core.logging import get_logger
 from app.core.permissions import Permission
 from app.modules.integrations.service import IntegrationService
 from app.modules.social_accounts.schemas import ConnectCallbackResponse, IntegrationStatusRead, SocialAccountRead
@@ -12,6 +15,14 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import RedirectResponse
 
 router = APIRouter(prefix="/integrations", tags=["Integrations"])
+logger = get_logger(__name__)
+
+
+def _failure_reason(exc: Exception) -> str:
+    """Short, non-sensitive code to show the user; details stay in the logs."""
+    if isinstance(exc, AppError):
+        return exc.code or exc.__class__.__name__
+    return exc.__class__.__name__
 
 
 @router.get("/status", response_model=IntegrationStatusRead)
@@ -72,8 +83,10 @@ async def linkedin_callback_redirect(
     try:
         await SocialAccountService(db).complete_oauth(code=code, state=state)
         return RedirectResponse(f"{target}?linkedin=connected", status_code=302)
-    except Exception:  # noqa: BLE001 - never leak internal errors to the browser
-        return RedirectResponse(f"{target}?linkedin=error", status_code=302)
+    except Exception as exc:  # noqa: BLE001 - never leak internal errors to the browser
+        logger.exception("linkedin_oauth_callback_failed", extra={"reason": _failure_reason(exc)})
+        reason = quote(_failure_reason(exc), safe="")
+        return RedirectResponse(f"{target}?linkedin=error&reason={reason}", status_code=302)
 
 
 @router.get("/instagram/callback", response_model=ConnectCallbackResponse)
@@ -111,5 +124,7 @@ async def instagram_callback_redirect(
     try:
         await SocialAccountService(db).complete_oauth(code=code, state=state)
         return RedirectResponse(f"{target}?instagram=connected", status_code=302)
-    except Exception:  # noqa: BLE001 - never leak internal errors to the browser
-        return RedirectResponse(f"{target}?instagram=error", status_code=302)
+    except Exception as exc:  # noqa: BLE001 - never leak internal errors to the browser
+        logger.exception("instagram_oauth_callback_failed", extra={"reason": _failure_reason(exc)})
+        reason = quote(_failure_reason(exc), safe="")
+        return RedirectResponse(f"{target}?instagram=error&reason={reason}", status_code=302)
