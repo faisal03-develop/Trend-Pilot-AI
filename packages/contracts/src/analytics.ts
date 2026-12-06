@@ -26,6 +26,7 @@ export interface TopPostMetric {
   reactions: number;
   comments: number;
   publishedLabel: string;
+  postUrl?: string | null;
 }
 
 export interface AiRecommendation {

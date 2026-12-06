@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ExternalLink } from 'lucide-react';
 import type { TopPostMetric } from '@trendpilot/contracts';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -72,13 +72,26 @@ export function PublishedPostDetailView({ postId }: { postId: string }) {
         title={post.title}
         description={`LinkedIn ${FORMAT_LABELS[post.format]} · Published ${post.publishedLabel}`}
         actions={
-          <Link
-            href={ROUTES.published}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest font-label text-label-lg text-light-on-surface dark:text-dark-on-surface"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>All Published Posts</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {post.postUrl ? (
+              <a
+                href={post.postUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-sm bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary font-label text-label-lg"
+              >
+                <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                <span>View on LinkedIn</span>
+              </a>
+            ) : null}
+            <Link
+              href={ROUTES.published}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest font-label text-label-lg text-light-on-surface dark:text-dark-on-surface"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>All Published Posts</span>
+            </Link>
+          </div>
         }
       />
 

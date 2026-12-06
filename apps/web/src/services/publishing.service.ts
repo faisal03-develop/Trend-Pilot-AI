@@ -57,6 +57,7 @@ export async function listPublishedPosts(): Promise<TopPostMetric[]> {
     reactions: 0,
     comments: 0,
     publishedLabel: formatPublishedLabel(item.published_at),
+    postUrl: item.post_url,
   }));
 }
 
