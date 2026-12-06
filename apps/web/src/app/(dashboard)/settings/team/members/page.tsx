@@ -11,8 +11,8 @@ interface TeamMember {
 }
 
 const MEMBERS: TeamMember[] = [
-  { id: 'm1', name: 'Alex Rivera', email: 'alex@trendpilot.ai', role: 'Workspace Owner', status: 'Active' },
-  { id: 'm2', name: 'Maya Chen', email: 'maya@trendpilot.ai', role: 'Content Reviewer', status: 'Active' },
+  { id: 'm1', name: 'Faisal Altaf', email: 'altaffaisal532@gmail.com', role: 'Workspace Owner', status: 'Active' },
+  { id: 'm2', name: 'Faisal aLTAF', email: 'faisal@trendpilot.ai', role: 'Content Reviewer', status: 'Active' },
 ];
 
 const COLUMNS: TableColumn<TeamMember>[] = [

@@ -9,10 +9,10 @@ export const siteConfig = {
     roleLabel: 'Workspace',
   },
   defaultUser: {
-    id: 'usr_alex',
-    name: 'Alex Rivera',
+    id: 'usr_faisal',
+    name: 'Faisal Altaf',
     title: 'Staff AI Engineer',
-    email: 'alex@trendpilot.ai',
-    avatarUrl: '/images/avatar_alex.jpg',
+    email: 'faisal@trendpilot.ai',
+    avatarUrl: '/images/avatar_faisal.jpg',
   },
 } as const;
